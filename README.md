@@ -141,3 +141,29 @@ Fixed a second name clash: topic-search Ask buttons and the ChatGPT/Claude/Gemin
 
 ## 0.20
 Topic search: guidelines and reviews (last 5 years, any year if too few) above the newest papers. Vadey prefers recent evidence. Older dates show the year.
+
+
+## VadeyMed v0.28 (Worker v4.3)
+
+Changes
+- Reranker: passages are sorted by how well they answer the question (up to 8 sources kept).
+- Gram doses are now recognised; long abstracts are cut less.
+- Reads up to 6 full-text articles instead of 3 (reranker on).
+- The label says not to take doses from Vadey.
+- Empty PubMed titles get a fallback.
+- Dose panel hides per-kg and child drug label doses for non-child questions.
+- New 20-question set: /test fresh (with reranker), /test fresh old (without).
+
+Install, in this order
+1. Cloudflare: replace the Worker code with vadey-worker-v4_3.js, then Deploy.
+2. GitHub: upload the unzipped files to E22130/vadeymed, keeping the folders.
+3. Open the site and check that What’s new shows 0.28.
+
+Test
+1. In Vadey: /test fresh old, then Copy test report and save it.
+2. Then: /test fresh, then Copy test report.
+3. Send both. Each question should show "Ranked: on" in the second report.
+
+"old" turns off the reranker and the wider full-text search. The other fixes stay on in both runs.
+
+Untested: the real reranker, PubMed, FDA and AI (all mocked here).
