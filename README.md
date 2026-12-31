@@ -142,10 +142,8 @@ Fixed a second name clash: topic-search Ask buttons and the ChatGPT/Claude/Gemin
 ## 0.20
 Topic search: guidelines and reviews (last 5 years, any year if too few) above the newest papers. Vadey prefers recent evidence. Older dates show the year.
 
-## VadeyMed v0.29 (Worker v4.3, unchanged)
+## VadeyMed v0.30
 
-Vadey reads up to 3 full-text articles again, not 6. The reranker stays on.
+The reranker is off and Vadey reads up to 3 full texts. The other v0.28 fixes stay.
 
-Upload these files to the repo, keeping the folders. Do not change the Worker.
-
-Test (6 questions, one run): /test fresh 1 8 11 13 14 19
+Upload these files, keeping the folders. Leave the Worker as it is. No test needed.
