@@ -142,8 +142,9 @@ Fixed a second name clash: topic-search Ask buttons and the ChatGPT/Claude/Gemin
 ## 0.20
 Topic search: guidelines and reviews (last 5 years, any year if too few) above the newest papers. Vadey prefers recent evidence. Older dates show the year.
 
-## VadeyMed v0.30
 
-The reranker is off and Vadey reads up to 3 full texts. The other v0.28 fixes stay.
+## VadeyMed v0.32 (Worker unchanged)
 
-Upload these files, keeping the folders. Leave the Worker as it is. No test needed.
+Subspecialties (scripts/subs.py), including Pain medicine. Follow any of them. Thin ones get an extra PubMed search.
+
+Upload these files, keeping the folders. The daily workflow then runs on its own; chips appear when it finishes.

@@ -6,6 +6,7 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from topics import TOPICS
+import subs
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.environ.get("VADEMED_OUT") or os.path.join(ROOT, "data", "papers.json")
 EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
@@ -452,6 +453,29 @@ def ema(folder, raw=None):
         print("EMA feed failed:", e)
 
 
+def top_up(papers):
+    """Extra PubMed search for thin subspecialties only, then tag every paper."""
+    for p in papers:
+        p["sub"] = subs.tag(p)
+    have, wanted = {p["id"] for p in papers}, {}
+    for sid, spec, n, q in subs.short(papers):
+        for pid in search('((%s) AND (%s OR "Review"[pt]) AND hasabstract)' % (q, HIGH), n):
+            if "pm" + pid not in have:
+                wanted.setdefault(pid, []).append(spec)
+        time.sleep(DELAY)
+    ids = list(wanted)
+    for i in range(0, len(ids), 100):
+        raw = get(EUTILS + "efetch.fcgi", {**base(), "db": "pubmed", "id": ",".join(ids[i:i + 100]), "retmode": "xml"})
+        for it in parse_pubmed(raw) if raw else []:
+            it["ss"] = list(dict.fromkeys(wanted[it["pmid"]]))
+            it["s"] = it["ss"][0]
+            it["sub"] = subs.tag(it)
+            papers.append(it)
+        time.sleep(DELAY)
+    print("Subspecialty top-up added", len(ids), "papers")
+    papers.sort(key=lambda p: p["date"], reverse=True)
+
+
 def main():
     found = {}
     for name, fn in (("PubMed", pubmed), ("medRxiv", medrxiv)):
@@ -473,6 +497,11 @@ def main():
         hit = [x for x in p["ss"] if x in SPEC and any(k.lower() in low for k in SPEC[x][1])]
         p["ss"] = hit + [x for x in p["ss"] if x not in hit]
         p["s"] = p["ss"][0]
+    cut_papers = len(papers)
+    try:
+        top_up(papers)
+    except Exception as e:
+        print("subspecialty top-up failed after", cut_papers, "papers:", e, file=sys.stderr)
     news = []
     try:
         news = fetch_news()
@@ -493,7 +522,7 @@ def main():
         json.dump({"spec": {k: {"mesh": v[0], "kw": v[1]} for k, v in SPEC.items()}, "high": HIGH}, f, ensure_ascii=False)
     with open(OUT, "w", encoding="utf8") as f:
         json.dump({"updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "count": len(papers),
-                   "papers": papers, "news": news, "gaps": gaps, "gapsUpdated": gaps_at}, f, ensure_ascii=False, separators=(",", ":"))
+                   "papers": papers, "subs": subs.meta(), "news": news, "gaps": gaps, "gapsUpdated": gaps_at}, f, ensure_ascii=False, separators=(",", ":"))
     with open(OUT, encoding="utf8") as f:
         split(os.path.dirname(OUT), json.load(f))
     ema(os.path.dirname(OUT))
