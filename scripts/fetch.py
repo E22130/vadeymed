@@ -131,6 +131,40 @@ def kind(types):
     return None
 
 
+CUE = re.compile(r"^(Overall, )?(These (findings|results|data)|Our (findings|results|study|analysis|meta-analysis|review)|This (study|meta-analysis|review|trial) (found|shows?|showed|demonstrates?|demonstrated|suggests?))")
+SKIP = re.compile(r"further|future|more research|trial registration|PROSPERO|funding|registered", re.I)
+
+
+def finding(secs):
+    """The authors' own conclusion, in one or two sentences, or "" if the abstract states none. Nothing is rewritten."""
+    text = " ".join(x for label, x in secs if label and re.search("CONCLUSION|INTERPRETATION", label, re.I))
+    if not text:
+        full = " ".join(x for _, x in secs)
+        parts = re.split(r"\b(?:In conclusion|Conclusions?:|We conclude(?:d)? that)[,:]?\s*", full, flags=re.I)
+        text = parts[-1] if len(parts) > 1 else next((s for s in reversed(re.split(r"(?<=[.!?])\s+(?=[A-Z])", full)) if CUE.search(s)), "")
+    out = ""
+    for s in [s for s in re.split(r"(?<=[.!?])\s+(?=[A-Z])", text.strip()) if s and not SKIP.search(s)][:2]:
+        if out and len(out) + len(s) > 320:
+            break
+        out = (out + " " + s).strip()
+    if len(out) > 320:
+        out = out[:320].rsplit(" ", 1)[0] + "\u2026"
+    return out[:1].upper() + out[1:]
+
+
+def add_findings(papers):
+    """Papers saved before this field existed: read their full abstracts once more."""
+    need = {str(p["id"]): p for p in papers if "f" not in p and str(p["id"]).startswith("pm")}
+    ids = [i[2:] for i in need]
+    for n in range(0, len(ids), 100):
+        raw = get(EUTILS + "efetch.fcgi", {**base(), "db": "pubmed", "id": ",".join(ids[n:n + 100]), "retmode": "xml"})
+        for it in parse_pubmed(raw) if raw else []:
+            if it["id"] in need:
+                need[it["id"]]["f"] = it["f"]
+        time.sleep(DELAY)
+    print("Findings filled for", sum("f" in p for p in need.values()), "of", len(need))
+
+
 def parse_pubmed(xml_bytes):
     out = []
     for art in ET.fromstring(xml_bytes).findall("PubmedArticle"):
@@ -155,7 +189,7 @@ def parse_pubmed(xml_bytes):
             if ln: au.append(ln + (" " + ini if ini else ""))
             elif x.findtext("CollectiveName"): au.append(x.findtext("CollectiveName"))
         out.append({"id": "pm" + pmid, "pmid": pmid, "t": title, "j": a.findtext("Journal/Title") or "",
-                    "date": date, "y": y, "o": bool(ids.get("pmc")), "k": key_points(secs),
+                    "date": date, "y": y, "o": bool(ids.get("pmc")), "k": key_points(secs), "f": finding(secs),
                     "a": clip(abstract, 1500), "doi": ids.get("doi", ""), "pmc": ids.get("pmc", ""),
                     "au": au[:6], "nau": len(au), "ja": a.findtext("Journal/ISOAbbreviation") or "",
                     "vol": a.findtext("Journal/JournalIssue/Volume") or "", "iss": a.findtext("Journal/JournalIssue/Issue") or "",
@@ -221,7 +255,7 @@ def medrxiv():
         found["mx" + hashlib.md5(doi.encode()).hexdigest()[:10]] = {
             "id": "mx" + hashlib.md5(doi.encode()).hexdigest()[:10], "t": clip(r.get("title", ""), 300), "j": "medRxiv (preprint)",
             "date": r.get("date", dt.date.today().isoformat()), "y": "pre", "o": True,
-            "k": key_points([(None, abstract)]), "a": clip(abstract, 1500), "doi": doi, "ss": [sid],
+            "k": key_points([(None, abstract)]), "f": finding([(None, abstract)]), "a": clip(abstract, 1500), "doi": doi, "ss": [sid],
             "au": _mx_authors(r.get("authors", ""))[:6], "nau": len(_mx_authors(r.get("authors", ""))), "ja": "medRxiv", "yr": (r.get("date") or "")[:4],
             "url": "https://doi.org/" + doi, "pdf": f"https://www.medrxiv.org/content/{doi}v{ver}.full.pdf"}
     return found
@@ -502,6 +536,10 @@ def main():
         top_up(papers)
     except Exception as e:
         print("subspecialty top-up failed after", cut_papers, "papers:", e, file=sys.stderr)
+    try:
+        add_findings(papers)
+    except Exception as e:
+        print("findings backfill failed:", e, file=sys.stderr)
     news = []
     try:
         news = fetch_news()

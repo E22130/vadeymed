@@ -142,9 +142,8 @@ Fixed a second name clash: topic-search Ask buttons and the ChatGPT/Claude/Gemin
 ## 0.20
 Topic search: guidelines and reviews (last 5 years, any year if too few) above the newest papers. Vadey prefers recent evidence. Older dates show the year.
 
+## VadeyMed v0.33 (Worker unchanged)
 
-## VadeyMed v0.32 (Worker unchanged)
+Papers show "This study found": the authors' conclusion, taken from the full abstract by the daily job.
 
-Subspecialties (scripts/subs.py), including Pain medicine. Follow any of them. Thin ones get an extra PubMed search.
-
-Upload these files, keeping the folders. The daily workflow then runs on its own; chips appear when it finishes.
+Upload these files, keeping the folders. The line appears after the workflow finishes.
