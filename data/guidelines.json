@@ -1393,6 +1393,65 @@
    "url": "https://pubmed.ncbi.nlm.nih.gov/39473345/",
    "src": "PubMed",
    "doi": "10.1111/all.16345"
+  },
+  {
+   "s": [
+    "oncology",
+    "urology"
+   ],
+   "t": "NICE NG256: kidney cancer",
+   "o": "NICE",
+   "d": "2026",
+   "chg": [],
+   "url": "https://www.nice.org.uk/guidance/ng256",
+   "src": "NICE page (link only)"
+  },
+  {
+   "s": [
+    "obgyn"
+   ],
+   "t": "NICE NG257: fertility problems",
+   "o": "NICE",
+   "d": "2026",
+   "chg": [],
+   "url": "https://www.nice.org.uk/guidance/ng257",
+   "src": "NICE page (link only)"
+  },
+  {
+   "s": [
+    "allimm",
+    "emergency"
+   ],
+   "t": "NICE NG258: anaphylaxis: assessment and referral after emergency treatment",
+   "o": "NICE",
+   "d": "2026",
+   "chg": [],
+   "url": "https://www.nice.org.uk/guidance/ng258",
+   "src": "NICE page (link only)"
+  },
+  {
+   "s": [
+    "endocrinology",
+    "rheumatology",
+    "geriatrics"
+   ],
+   "t": "NICE NG259: osteoporosis: risk assessment",
+   "o": "NICE",
+   "d": "2026",
+   "chg": [],
+   "url": "https://www.nice.org.uk/guidance/ng259",
+   "src": "NICE page (link only)"
+  },
+  {
+   "s": [
+    "endocrinology"
+   ],
+   "t": "NICE NG28: type 2 diabetes in adults (updated)",
+   "o": "NICE",
+   "d": "2026",
+   "chg": [],
+   "url": "https://www.nice.org.uk/guidance/ng28",
+   "src": "NICE page (link only)"
   }
  ]
 }

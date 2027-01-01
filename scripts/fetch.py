@@ -165,6 +165,57 @@ def add_findings(papers):
     print("Findings filled for", sum("f" in p for p in need.values()), "of", len(need))
 
 
+PICK_MAX = 150  # Vadey calls per run, to spare the free daily allowance
+
+
+def abstract_sentences(text):
+    return [s for s in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", text.strip()) if len(s) > 25][-30:]
+
+
+def ask_vadey(url, title, sents):
+    req = urllib.request.Request(url, json.dumps({"pick": True, "title": title, "sentences": sents}).encode(),
+                                 {"content-type": "application/json", "origin": "https://e22130.github.io", "user-agent": "vademed"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return int(json.load(r)["n"])
+
+
+def pick_findings(papers):
+    """Papers with no stated conclusion: Vadey chooses one of the abstract's own sentences. Nothing is written by the AI."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "assistant.json")) as fh:
+            url = json.load(fh)["url"]
+    except Exception:
+        return
+    for p in papers:  # preprints saved earlier were never checked by the plain rules
+        if "f" not in p:
+            p["f"] = finding([(None, p.get("a", ""))])
+    todo = [p for p in papers if not p["f"] and not p.get("fa") and p.get("a")]
+    todo.sort(key=lambda p: p["y"] not in ("trial", "meta", "guide"))  # stable: newest stays first
+    todo = todo[:PICK_MAX]
+    full = {}
+    ids = [str(p["id"])[2:] for p in todo if str(p["id"]).startswith("pm")]
+    for n in range(0, len(ids), 100):
+        raw = get(EUTILS + "efetch.fcgi", {**base(), "db": "pubmed", "id": ",".join(ids[n:n + 100]), "retmode": "xml"})
+        for art in ET.fromstring(raw).findall("PubmedArticle") if raw else []:
+            full["pm" + art.findtext("MedlineCitation/PMID")] = " ".join("".join(x.itertext()).strip() for x in art.findall("MedlineCitation/Article/Abstract/AbstractText"))
+        time.sleep(DELAY)
+    done = got = 0
+    for p in todo:
+        sents = abstract_sentences(full.get(str(p["id"])) or p["a"])
+        try:
+            n = ask_vadey(url, p["t"], sents) if sents else 0
+        except Exception as e:  # limit used up or Worker not updated: try again tomorrow
+            print("Vadey picking stopped:", e, file=sys.stderr)
+            break
+        p["fa"] = 1
+        done += 1
+        if 0 < n <= len(sents):
+            s = sents[n - 1]
+            p["f"], p["fv"] = s if len(s) <= 400 else s[:400].rsplit(" ", 1)[0] + "\u2026", 1
+            got += 1
+    print("Vadey picked a finding for", got, "of", done, "papers")
+
+
 def parse_pubmed(xml_bytes):
     out = []
     for art in ET.fromstring(xml_bytes).findall("PubmedArticle"):
@@ -204,7 +255,8 @@ def pubmed():
     for sid, (mesh, kws) in SPEC.items():
         topic = " OR ".join(['"%s"[MeSH Major Topic]' % m for m in mesh] + ['"%s"[ti]' % k for k in kws])
         for term, n in ((f"(({topic}) AND {HIGH} AND hasabstract)", N_HIGH),
-                        (f'(({topic}) AND "Review"[pt] AND hasabstract) NOT {HIGH}', N_REVIEW)):
+                        (f'(({topic}) AND "Review"[pt] AND hasabstract) NOT {HIGH}', N_REVIEW),
+                        (f'(({topic}) AND "Cochrane Database Syst Rev"[ta] AND hasabstract)', 3)):
             for pid in search(term, n):
                 if sid not in wanted.setdefault(pid, []): wanted[pid].append(sid)
             time.sleep(DELAY)
@@ -523,6 +575,9 @@ def main():
         with open(OUT, encoding="utf8") as f: oldj = json.load(f); old = {p["id"]: p for p in oldj["papers"]}
     except Exception:
         oldj, old = {}, {}
+    for k, v in found.items():  # keep Vadey's earlier answer when a paper is fetched again
+        if old.get(k, {}).get("fa"):
+            v.update({x: old[k][x] for x in ("f", "fv", "fa") if x in old[k]})
     old.update(found)
     cut = (dt.date.today() - dt.timedelta(days=KEEP_DAYS)).isoformat()
     papers = sorted((p for p in old.values() if p["date"] >= cut and p.get("ss")), key=lambda p: p["date"], reverse=True)
@@ -540,6 +595,10 @@ def main():
         add_findings(papers)
     except Exception as e:
         print("findings backfill failed:", e, file=sys.stderr)
+    try:
+        pick_findings(papers)
+    except Exception as e:
+        print("finding picker failed:", e, file=sys.stderr)
     news = []
     try:
         news = fetch_news()
