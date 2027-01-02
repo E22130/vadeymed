@@ -153,3 +153,9 @@ Upload these files, keeping the folders.
 When the rules find no conclusion, the daily job asks Vadey to pick one sentence from the abstract (at most 150 per run).
 
 Install: paste vadey-worker-v4_4.js in Cloudflare and Deploy first, then upload these files.
+
+## VadeyMed v0.36 (Worker v4.4)
+
+Cochrane section: reviews new or updated in the last 90 days, by specialty and on one page. Vadey also searches Cochrane.
+
+Install: paste vadey-worker-v4_4.js first (if not already), then upload these files.

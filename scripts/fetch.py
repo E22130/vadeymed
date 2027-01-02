@@ -80,9 +80,9 @@ def base():
     return p
 
 
-def search(term, n):
+def search(term, n, days=None):
     raw = get(EUTILS + "esearch.fcgi", {**base(), "db": "pubmed", "term": term, "retmode": "json",
-                                        "retmax": n, "datetype": "edat", "reldate": WINDOW, "sort": "pub_date"})
+                                        "retmax": n, "datetype": "edat", "reldate": days or WINDOW, "sort": "pub_date"})
     try:
         return json.loads(raw)["esearchresult"]["idlist"]
     except Exception:
@@ -562,6 +562,43 @@ def top_up(papers):
     papers.sort(key=lambda p: p["date"], reverse=True)
 
 
+COCHRANE_DAYS = 90
+CJ = '"Cochrane Database Syst Rev"[ta] AND hasabstract'
+
+
+def cochrane_all(papers):
+    """Every Cochrane review new or updated in the last 90 days (protocols left out)."""
+    have = {p["id"] for p in papers}
+    for p in papers:
+        if "cochrane" in p.get("j", "").lower():
+            p["co"] = 1
+    new = [i for i in search(CJ, 900, COCHRANE_DAYS) if "pm" + i not in have]
+    if not new:
+        return
+    time.sleep(DELAY)
+    where = {}
+    for sid, (mesh, kws) in SPEC.items():
+        topic = " OR ".join(['"%s"[MeSH Major Topic]' % m for m in mesh] + ['"%s"[ti]' % k for k in kws])
+        for i in search("(%s) AND %s" % (topic, CJ), 900, COCHRANE_DAYS):
+            where.setdefault(i, []).append(sid)
+        time.sleep(DELAY)
+    oldest = (dt.date.today() - dt.timedelta(days=COCHRANE_DAYS)).isoformat()
+    added = 0
+    for n in range(0, len(new), 100):
+        raw = get(EUTILS + "efetch.fcgi", {**base(), "db": "pubmed", "id": ",".join(new[n:n + 100]), "retmode": "xml"})
+        for it in parse_pubmed(raw) if raw else []:
+            if it["id"] in have or it["date"] < oldest or "protocol" in it.get("a", "")[:200].lower():
+                continue
+            it["ss"] = where.get(it["pmid"]) or ["internal"]
+            it["s"], it["co"] = it["ss"][0], 1
+            it["sub"] = subs.tag(it)
+            papers.append(it)
+            added += 1
+        time.sleep(DELAY)
+    print("Cochrane reviews added", added)
+    papers.sort(key=lambda p: p["date"], reverse=True)
+
+
 def main():
     found = {}
     for name, fn in (("PubMed", pubmed), ("medRxiv", medrxiv)):
@@ -580,7 +617,7 @@ def main():
             v.update({x: old[k][x] for x in ("f", "fv", "fa") if x in old[k]})
     old.update(found)
     cut = (dt.date.today() - dt.timedelta(days=KEEP_DAYS)).isoformat()
-    papers = sorted((p for p in old.values() if p["date"] >= cut and p.get("ss")), key=lambda p: p["date"], reverse=True)
+    papers = sorted((p for p in old.values() if (p["date"] >= cut or p.get("co") and p["date"] >= (dt.date.today() - dt.timedelta(days=COCHRANE_DAYS)).isoformat()) and p.get("ss")), key=lambda p: p["date"], reverse=True)
     for p in papers:
         low = p["t"].lower()
         hit = [x for x in p["ss"] if x in SPEC and any(k.lower() in low for k in SPEC[x][1])]
@@ -591,6 +628,10 @@ def main():
         top_up(papers)
     except Exception as e:
         print("subspecialty top-up failed after", cut_papers, "papers:", e, file=sys.stderr)
+    try:
+        cochrane_all(papers)
+    except Exception as e:
+        print("Cochrane fetch failed:", e, file=sys.stderr)
     try:
         add_findings(papers)
     except Exception as e:
